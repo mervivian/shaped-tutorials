@@ -39,7 +39,7 @@ load_dotenv(env_path)
 API_URL = "https://imdb236.p.rapidapi.com/api/imdb"
 
 # Input and outputs
-INPUT_FILE_PATH='../data/processed/movies_updated_2008.jsonl'
+INPUT_FILE_PATH='../data/processed/movies_updated_2018.jsonl'
 OUTPUT_FILE_PATH='../data/processed/movies_2018_enriched.jsonl'
 
 def make_get_request_imdb(

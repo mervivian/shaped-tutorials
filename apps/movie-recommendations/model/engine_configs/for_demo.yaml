@@ -1,0 +1,85 @@
+version: v2
+name: query_qa_movielens
+description: Demo model with movielens to QA the query API
+data:
+  item_table:
+    type: query
+    query: |
+      with interaction_counts as (SELECT item_id, count(*) as interaction_count from movielens_ratings_2018 group by item_id)
+      select i.item_id as item_id, toDateTimeOrNull(release_date) AS release_datetime, 
+        cast, genres, imdbId, writers, directors, interests, poster_url, description, 
+        movie_title, c.interaction_count
+      from movielens_items_enriched i
+      join interaction_counts c on c.item_id = i.item_id
+      order by release_datetime asc
+
+  interaction_table:
+    type: query
+    query: SELECT r.user_id as user_id, r.item_id as item_id, r.timestamp AS created_at, r.label AS label FROM movielens_ratings_2018 r
+  
+  schema_override:
+    item: 
+      id: item_id
+      features:
+        - name: poster_url
+          type: Image
+        - name: cast
+          type: Sequence[Text]
+        - name: directors
+          type: Sequence[Text]
+        - name: writers
+          type: Sequence[Text]
+        - name: genres
+          type: Sequence[TextCategory]
+
+index:
+  embeddings:
+    - name: description_content_embedding
+      encoder:
+        type: hugging_face
+        model_name: Alibaba-NLP/gte-modernbert-base
+        item_fields:
+          - movie_title
+          - description
+          - genres
+          - interests
+    - name: personnel_embedding
+      encoder:
+        type: hugging_face
+        model_name: Alibaba-NLP/gte-modernbert-base
+        item_fields:
+          - cast
+          - writers
+          - directors
+    - name: poster_embedding
+      encoder:
+        type: hugging_face
+        model_name: openai/clip-vit-base-patch32
+        item_fields:
+          - poster_url
+
+  lexical_search:
+    item_fields:
+      - movie_title
+      - description
+      - cast
+      - genres
+      - writers
+      - directors
+      - interests
+  
+training: 
+  models: 
+    - name: lightgbm_ctr
+      policy_type: lightgbm
+    - name: sasrec_next_item
+      policy_type: sasrec
+  schedule: "@weekly"
+
+queries: 
+  get_similar_movies: 
+    query: |
+      SELECT * FROM similarity(embedding_ref='personnel_embedding', encoder='precomputed_item', input_item_id='$parameter.item_id')
+    parameters: 
+      item_id:
+        default: null

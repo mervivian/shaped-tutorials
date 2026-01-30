@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 const API_KEY = process.env.SHAPED_API_KEY ?? "";
 const QUERY_ENDPOINT =
-  "https://api.shaped.ai/v1/models/demo___blog_semantic_search/query";
+  "https://api.shaped.ai/v2/models/demo___blog_semantic_search/query";
 
 interface MainImage {
   fileId: string;

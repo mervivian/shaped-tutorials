@@ -1,0 +1,70 @@
+version: v2
+name: movielens_semantic_search
+description: |
+  "Movielens data engine. Use this for semantic and simialrity search. 
+  Contains three embeddings: (1) description_content_embedding - movie descriptions, 
+  (2) personnel_embedding - movie directors, writers and casts, 
+  (3) poster_embedding - image search on 'poster_url' column."
+data:
+  item_table:
+    type: table
+    name: movielens_items
+  
+  schema_override:
+    item: 
+      id: item_id
+      features:
+        - name: poster_url
+          type: Image
+        - name: cast
+          type: Sequence[Text]
+        - name: directors
+          type: Sequence[Text]
+        - name: writers
+          type: Sequence[Text]
+        - name: genres
+          type: Sequence[TextCategory]
+
+index:
+  embeddings:
+    - name: description_content_embedding
+      encoder:
+        type: hugging_face
+        model_name: Alibaba-NLP/gte-modernbert-base
+        item_fields:
+          - movie_title
+          - description
+          - genres
+          - interests
+    - name: personnel_embedding
+      encoder:
+        type: hugging_face
+        model_name: Alibaba-NLP/gte-modernbert-base
+        item_fields:
+          - cast
+          - writers
+          - directors
+    - name: poster_embedding
+      encoder:
+        type: hugging_face
+        model_name: openai/clip-vit-base-patch32
+        item_fields:
+          - poster_url
+
+  lexical_search:
+    item_fields:
+      - movie_title
+      - description
+      - cast
+      - genres
+      - writers
+      - directors
+      - interests
+
+queries: 
+  get_similar_movies: 
+    query: |
+      SELECT * FROM similarity(embedding_ref='personnel_embedding', encoder='precomputed_item', input_item_id='$parameter.item_id')
+    parameters: 
+      item_id:
+        default: null

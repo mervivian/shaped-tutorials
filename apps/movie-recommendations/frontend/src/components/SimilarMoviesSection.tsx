@@ -12,7 +12,7 @@ export const SimilarMoviesSection = ({ item_id }: { item_id: string | number }) 
         const fetchSimilarItems = async () => {
             setLoading(true); // Set loading to true immediately when item_id changes
             try {
-                const res = await fetch("/api/similar_items", {
+                const res = await fetch("/api/similar_movies", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ item_id }),
@@ -29,7 +29,7 @@ export const SimilarMoviesSection = ({ item_id }: { item_id: string | number }) 
                 
                 // Handle the response structure: { ok: true, data: { metadata: Movie[] } }
                 if (response.ok && response.data) {
-                    const movies = response.data.metadata || [];
+                    const movies = response.data?.results || [];
                     console.log("Extracted movies:", movies);
                     setSimilarItems(Array.isArray(movies) ? movies : []);
                 } else {
@@ -64,9 +64,22 @@ export const SimilarMoviesSection = ({ item_id }: { item_id: string | number }) 
             <MovieSection 
                 title="People also liked"
                 movies={similarItems}
-                infoTitle="Similar items"
-                infoDescription="You can ask the trained model for the most similar items from your catalog."
-                infoCode={`fetch("https://api.shaped.ai/v1/models/{model_name}/similar_items", {\n  method: "POST",\n  headers: {\n    "Content-Type": "application/json",\n    "x-api-key": process.env.SHAPED_API_KEY ?? "",\n  },\n  body: JSON.stringify({\n    item_id: String(payload.item_id),\n    return_metadata: true,\n  }),\n});`}
+                infoTitle="Similar Movies via Collaborative Filtering"
+                infoDescription="These recommendations use collaborative filtering to find movies that are similar based on user interaction patterns. The model uses ALS (Alternating Least Squares) embeddings to identify movies that users tend to engage with in similar ways."
+                infoCode={`{
+  query: \`SELECT *
+    FROM similarity(
+      embedding_ref='collaborative_embedding',
+      encoder='precomputed_item',
+      input_item_id='$item_id',
+      limit=100
+    )
+    REORDER BY exploration(0.5)
+    LIMIT 20\`,
+  parameters: {
+    item_id: 'movie_123'
+  }
+}`}
                 width="100%"
             />
         </div>

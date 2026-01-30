@@ -15,7 +15,7 @@ export const MovieDialog = () => {
 
   if (!currentMovie) return null;
 
-  const genreList = currentMovie.genres?.[0].split(",");
+  const genreList = currentMovie.metadata.genres?.[0].split(",");
 
   return (
     <Dialog open={isDialogOpen} onOpenChange={closeDialog}>
@@ -25,52 +25,52 @@ export const MovieDialog = () => {
             <div className="flex flex-col min-w-0">
               <DialogHeader>
                 <DialogTitle className="text-xl sm:text-2xl font-bold mb-4 break-words min-w-0">
-                  {currentMovie.title}
+                  {currentMovie.metadata.movie_title}
                 </DialogTitle>
               </DialogHeader>
               <div className="space-y-4 min-w-0">
-                {currentMovie?.description && (
+                {currentMovie?.metadata.description && (
                   <div className="min-w-0">
                     <h3 className="font-semibold text-lg mb-2">Description</h3>
                     <p className="text-muted-foreground min-w-0 break-words">
-                      {currentMovie.description.length > 300
-                        ? `${currentMovie.description.slice(0, 300)}...`
-                        : currentMovie.description}
+                      {currentMovie.metadata.description.length > 300
+                        ? `${currentMovie.metadata.description.slice(0, 300)}...`
+                        : currentMovie.metadata.description}
                     </p>
                   </div>
                 )}
-                {currentMovie.release_date && (
+                {currentMovie.metadata.release_datetime && (
                   <div className="min-w-0">
                     <h3 className="font-semibold text-lg mb-2">Release Date</h3>
                     <p className="text-muted-foreground min-w-0 break-words">
-                      {currentMovie.release_date}
+                      {currentMovie.metadata.release_datetime}
                     </p>
                   </div>
                 )}
-                {currentMovie.directors && (
+                {currentMovie.metadata.directors && (
                   <div className="min-w-0">
                     <h3 className="font-semibold text-lg mb-2">Directors</h3>
                     <div className="text-muted-foreground flex flex-wrap gap-2 min-w-0">
-                      {currentMovie.directors.split(",").join(", ")}
+                      {currentMovie.metadata.directors.join(", ")}
                     </div>
                   </div>
                 )}
-                {currentMovie.writers && (
+                {currentMovie.metadata.writers && (
                   <div className="min-w-0">
                     <h3 className="font-semibold text-lg mb-2">Writers</h3>
                     <div className="text-muted-foreground flex flex-wrap gap-2 min-w-0">
-                      {currentMovie.writers.split(",").join(", ")}
+                      {currentMovie.metadata.writers.join(", ")}
                     </div>
                   </div>
                 )}
-                {currentMovie?.cast && (
+                {currentMovie?.metadata.cast && (
                   <div className="min-w-0">
                     <h3 className="font-semibold text-lg mb-2">Cast</h3>
                     <div className="text-muted-foreground flex flex-wrap gap-2 min-w-0">
-                      {currentMovie?.cast.length > 3
-                        ? currentMovie?.cast.split(",").slice(0, 3).join(", ") +
+                      {currentMovie?.metadata.cast.length > 3
+                        ? currentMovie?.metadata.cast.slice(0, 3).join(", ") +
                           " and others"
-                        : currentMovie?.cast.split(",").join(", ")}
+                        : currentMovie?.metadata.cast.join(", ")}
                     </div>
                   </div>
                 )}
@@ -87,10 +87,10 @@ export const MovieDialog = () => {
               </div>
             </div>
             <div id="poster" className="hidden sm:flex justify-center sm:justify-start">
-              {currentMovie.poster_url && currentMovie.poster_url.length > 0 ? (
+              {currentMovie.metadata.poster_url ? (
                 <Image
-                  src={currentMovie.poster_url[0]}
-                  alt={`${currentMovie.title} poster`}
+                  src={currentMovie.metadata.poster_url}
+                  alt={`${currentMovie.metadata.movie_title} poster`}
                   width={192}
                   height={288}
                   className="w-32 h-48 sm:w-40 sm:h-60 md:w-48 md:h-72 object-cover rounded-lg shadow-lg"
@@ -104,7 +104,7 @@ export const MovieDialog = () => {
           </div>
         </div>
         <div className="flex justify-center items-center min-w-0">
-          <SimilarMoviesSection item_id={currentMovie.item_id} />
+          <SimilarMoviesSection item_id={currentMovie.metadata.item_id} />
         </div>
       </DialogContent>
     </Dialog>

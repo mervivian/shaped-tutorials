@@ -10,22 +10,32 @@ export async function POST(req: Request) {
     const cookieHeader = req.headers.get('cookie') || '';
     const interactions = getInteractionsFromServerCookie(cookieHeader);
     
-    console.log("/api/similar_items called", {
+    console.log("/api/similar_movies called", {
       payload,
       interactionsCount: interactions.length
     });
 
-    // TODO: Call Shaped tracking API with server-side secret (SHAPED_API_KEY).
-    // Example (to be implemented later):
     if (payload?.item_id) {
-      const res = await fetch(SHAPED_API_ENDPOINTS.SIMILAR_ITEMS, {
+      const { item_id } = payload
+      const res = await fetch(SHAPED_API_ENDPOINTS.QUERY_V2, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "x-api-key": process.env.SHAPED_API_KEY ?? "",
         },
         body: JSON.stringify({
-          item_id: String(payload.item_id),
+          query: `SELECT *
+                    FROM similarity(
+                      embedding_ref='collaborative_embedding',
+                      encoder='precomputed_item',
+                      input_item_id='$item_id',
+                      limit=100
+                    )
+                  REORDER BY exploration(0.5)
+                  LIMIT 20`,
+          parameters: {
+            item_id
+          },
           return_metadata: true,
         }),
       });

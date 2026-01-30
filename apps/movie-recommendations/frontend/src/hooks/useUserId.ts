@@ -1,81 +1,57 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { USER_IDS, getUserById } from "@/constants/users";
 
 const COOKIE_NAME = "movie_app_user_id";
+const SESSION_STORAGE_KEY = "movie_app_user_id_session";
 
-// Base62 alphabet for encoding
-const BASE62_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-
-/**
- * Converts a number to base62 string
- */
-function toBase62(num: number): string {
-  if (num === 0) return "0";
-  
-  let result = "";
-  while (num > 0) {
-    result = BASE62_ALPHABET[num % 62] + result;
-    num = Math.floor(num / 62);
+function pickRandomUserId(): string {
+  if (!USER_IDS.length) {
+    return "1";
   }
-  return result;
+
+  const randomIndex = Math.floor(Math.random() * USER_IDS.length);
+  const selected = USER_IDS[randomIndex];
+
+  return selected?.metadata?.user_id ?? selected?.id ?? "1";
 }
 
-/**
- * Generates a random base62 character
- */
-function getRandomBase62Char(): string {
-  const randomIndex = Math.floor(Math.random() * 62);
-  return BASE62_ALPHABET[randomIndex];
-}
-
-/**
- * Generates a short userId using timestamp + random characters
- * Format: base62(timestamp) + 4 random base62 chars
- * Example: "k7Bm9xP2a1" (typically 10-12 characters)
- */
-function generateUserId(): string {
-  // Get current timestamp (milliseconds since epoch)
-  const timestamp = Date.now();
-  
-  // Convert timestamp to base62
-  const timestampBase62 = toBase62(timestamp);
-  
-  // Add 4 random characters for additional uniqueness
-  const randomSuffix = Array.from({ length: 4 }, getRandomBase62Char).join("");
-  
-  return timestampBase62 + randomSuffix;
-}
-
-/**
- * Get cookie value by name
- */
-function getCookie(name: string): string | null {
-  if (typeof document === "undefined") return null;
-  
-  const value = `; ${document.cookie}`;
-  const parts = value.split(`; ${name}=`);
-  if (parts.length === 2) {
-    return parts.pop()?.split(';').shift() || null;
-  }
-  return null;
-}
-
-/**
- * Set cookie with specified name, value, and options
- */
-function setCookie(name: string, value: string, days: number = 365): void {
+function setSessionCookie(name: string, value: string): void {
   if (typeof document === "undefined") return;
-  
-  const expires = new Date();
-  expires.setTime(expires.getTime() + (days * 24 * 60 * 60 * 1000));
-  document.cookie = `${name}=${value}; expires=${expires.toUTCString()}; path=/; SameSite=Lax`;
+
+  document.cookie = `${name}=${value}; path=/; SameSite=Lax`;
+}
+
+function getSessionUserId(): string | null {
+  if (typeof window === "undefined") return null;
+
+  try {
+    return window.sessionStorage.getItem(SESSION_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function setSessionUserId(userId: string): void {
+  if (typeof window === "undefined") return;
+
+  try {
+    window.sessionStorage.setItem(SESSION_STORAGE_KEY, userId);
+  } catch {
+    // Ignore storage errors (e.g., private browsing mode)
+  }
+}
+
+function isKnownUserId(userId: string): boolean {
+  return USER_IDS.some(
+    (user) => user.metadata?.user_id === userId || user.id === userId
+  );
 }
 
 /**
- * Hook to get or generate a unique userId for the session
- * Uses cookies to persist the userId across browser sessions and make it accessible server-side
+ * Hook to get a userId for the current visit
  */
-export function useUserId(): string | null {
+export function useUserId() {
   const [userId, setUserId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -84,24 +60,26 @@ export function useUserId(): string | null {
       return;
     }
 
-    try {
-      // Try to get existing userId from cookies
-      const storedUserId = getCookie(COOKIE_NAME);
-      
-      if (storedUserId) {
-        setUserId(storedUserId);
-      } else {
-        // Generate new userId if none exists
-        const newUserId = generateUserId();
-        setCookie(COOKIE_NAME, newUserId);
-        setUserId(newUserId);
-      }
-    } catch (error) {
-      // Handle cookie errors (e.g., private browsing mode)
-      console.warn("Failed to access cookies, generating temporary userId:", error);
-      setUserId(generateUserId());
-    }
+    const storedUserId = getSessionUserId();
+    const nextUserId =
+      storedUserId && isKnownUserId(storedUserId)
+        ? storedUserId
+        : pickRandomUserId();
+
+    setSessionUserId(nextUserId);
+    setSessionCookie(COOKIE_NAME, nextUserId);
+    setUserId(nextUserId);
   }, []);
 
-  return userId;
+  const rerollUserId = useCallback(() => {
+    const nextUserId = pickRandomUserId();
+    setSessionUserId(nextUserId);
+    setSessionCookie(COOKIE_NAME, nextUserId);
+    setUserId(nextUserId);
+    return nextUserId;
+  }, []);
+
+  const userName = getUserById(userId)?.name ?? null;
+
+  return { userId, userName, rerollUserId };
 }

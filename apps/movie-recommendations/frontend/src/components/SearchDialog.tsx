@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
-import { Search } from "lucide-react";
+import { Search, InfoIcon } from "lucide-react";
 import debounce from "lodash/debounce";
 import { useUserId } from "@/hooks/useUserId";
 import { Movie } from "@/types/movie";
@@ -14,6 +14,11 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
@@ -22,7 +27,7 @@ export const SearchDialog = () => {
   const [searchInput, setSearchInput] = useState("");
   const [movies, setMovies] = useState<Movie[]>([]);
   const [loading, setLoading] = useState(false);
-  const userId = useUserId();
+  const { userId } = useUserId();
 
   const searchMovies = async (query: string) => {
     if (!query.trim() || !userId) {
@@ -32,7 +37,7 @@ export const SearchDialog = () => {
 
     setLoading(true);
     try {
-      const response = await fetch("/api/retrieve", {
+      const response = await fetch("/api/search", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -54,25 +59,30 @@ export const SearchDialog = () => {
 
       const data = await response.json();
       
-      if (data.ok && data.data?.metadata) {
-        // Transform metadata to Movie type
-        const transformedMovies: Movie[] = data.data.metadata.map((item: any) => ({
-          item_id: item.item_id,
-          title: item.title,
-          release_date: item.release_date || null,
-          genres: Array.isArray(item.genres) ? item.genres : [item.genres || ""],
-          poster_url: Array.isArray(item.poster_url) ? item.poster_url : [item.poster_url || ""],
-          imdb_url: item.imdb_url || "",
-          description: item.description || null,
-          interests: item.interests || null,
-          cast: item.cast || null,
-          directors: item.directors || null,
-          writers: item.writers || null,
-          _derived_chronological_rank: item._derived_chronological_rank || 0,
-          _derived_trending_rank: item._derived_trending_rank || 0,
-          _derived_popular_rank: item._derived_popular_rank || 0,
-          _derived_interaction_count: item._derived_interaction_count || 0,
-        }));
+      if (data.ok && data.data?.results) {
+        // Transform to Movie type - keep the nested metadata structure
+        const transformedMovies: Movie[] = data.data.results
+          .filter((item: any) => item && item.id && item.metadata) // Filter out invalid items
+          .map((item: any) => ({
+            id: item.id,
+            metadata: {
+              title: item.metadata?.title || 'Untitled',
+              release_date: item.metadata?.release_date || null,
+              genres: Array.isArray(item.metadata?.genres) 
+                ? item.metadata.genres 
+                : (item.metadata?.genres ? [String(item.metadata.genres)] : []),
+              poster_url: Array.isArray(item.metadata?.poster_url) 
+                ? item.metadata.poster_url 
+                : (item.metadata?.poster_url ? [item.metadata.poster_url] : null),
+              imdb_url: item.metadata?.imdb_url || "",
+              description: item.metadata?.description || null,
+              interests: item.metadata?.interests || null,
+              cast: item.metadata?.cast || null,
+              directors: item.metadata?.directors || null,
+              writers: item.metadata?.writers || null,
+            }
+          }));
+        console.log(transformedMovies)
         setMovies(transformedMovies);
       } else {
         setMovies([]);
@@ -117,7 +127,72 @@ export const SearchDialog = () => {
       </DialogTrigger>
       <DialogContent className="!w-[95vw] !max-w-[95vw] sm:!max-w-4xl lg:!max-w-6xl max-h-[80vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Search Movies</DialogTitle>
+          <div className="flex items-center justify-between gap-2">
+            <DialogTitle>Search Movies</DialogTitle>
+            <Dialog>
+              <Tooltip>
+                <DialogTrigger asChild>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="Search info"
+                      className="text-muted-foreground hover:text-foreground transition-colors"
+                    >
+                      <InfoIcon className="size-5" />
+                    </button>
+                  </TooltipTrigger>
+                </DialogTrigger>
+                <TooltipContent side="left">More info</TooltipContent>
+              </Tooltip>
+              <DialogContent className="sm:max-w-2xl md:max-w-3xl">
+                <DialogHeader>
+                  <DialogTitle>Hybrid Search</DialogTitle>
+                  <DialogDescription>
+                    <span className="break-words text-pretty">
+                      Search uses a hybrid approach combining vector search and keyword search. We search across movie titles, descriptions, and cast using semantic embeddings (vector search) and exact keyword matching (lexical search). Results are weighted: 35% title relevance, 35% keyword match, 20% description match, and 10% cast match.
+                    </span>
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="mt-2 rounded-md bg-muted p-4 text-sm max-w-full overflow-x-auto">
+                  <pre className="whitespace-pre text-left font-mono min-w-0">
+                    {`{
+  query: \`SELECT * 
+    FROM text_search(
+      name='desc',
+      query=$text_query, 
+      mode='vector', 
+      text_embedding_ref='description_content_embedding'
+    ),
+    text_search(
+      name='cast', 
+      query=$text_query, 
+      mode='vector', 
+      text_embedding_ref='personnel_embedding'
+    ),
+    text_search(
+      name='title', 
+      query=$text_query, 
+      mode='vector', 
+      text_embedding_ref='title_embedding'
+    ),
+    text_search(
+      name='keyword', 
+      query=$text_query, 
+      mode='lexical', 
+      fuzziness=0
+    )
+    ORDER BY score(
+      expression='0.35 * retrieval.title + 0.35 * retrieval.keyword + 0.2 * retrieval.desc + 0.1 * retrieval.cast'
+    )\`,
+  parameters: {
+    text_query: 'action movies'
+  }
+}`}
+                  </pre>
+                </div>
+              </DialogContent>
+            </Dialog>
+          </div>
           <DialogDescription>
             Search for movies using natural language queries. Try searching for genres, actors, or themes.
           </DialogDescription>
@@ -152,7 +227,7 @@ export const SearchDialog = () => {
                   <div className="overflow-x-auto pb-4 pl-2 scrollbar-hide w-full">
                     <div className="flex gap-4 w-max min-w-0">
                       {movies.map((movie) => (
-                        <div key={movie.item_id} className="w-40 sm:w-48 flex-shrink-0">
+                        <div key={movie.id} className="w-40 sm:w-48 flex-shrink-0">
                           <MovieCard movie={movie} />
                         </div>
                       ))}

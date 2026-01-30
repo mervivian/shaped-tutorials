@@ -1,105 +1,111 @@
 import { Movie } from "@/types/movie";
 import { MovieSection } from "./MovieSection";
 import { ErrorToast } from "./ErrorToast";
-import { SHAPED_MODEL_NAME, SHAPED_API_ENDPOINTS } from "@/constants/shaped";
-import { cookies } from "next/headers";
-import { getInteractionsFromServerCookie } from "@/lib/interactions";
+import { cookies, headers } from "next/headers";
 
 // MovieList Component
 export const MovieList = async () => {
-  // Get userId from cookies (server-side)
+  // Get cookies for passing to API routes
   const cookieStore = await cookies();
-  const userId = cookieStore.get("movie_app_user_id")?.value || null;
-
-  // Get interactions from cookies (server-side)
   const cookieHeader = cookieStore.toString();
-  const interactions = getInteractionsFromServerCookie(cookieHeader);
 
-  // Ensure all item_ids in interactions are strings
-  const stringInteractions = interactions.map((interaction) => ({
-    ...interaction,
-    item_id: String(interaction.item_id),
-  }));
-
-  // API call with error handling to prevent hydration issues
-  const token = process.env.SHAPED_API_KEY ?? "";
+  // Get base URL for API calls
+  const headersList = await headers();
+  const host = headersList.get('host') || 'localhost:3000';
+  const protocol = process.env.NODE_ENV === 'production' ? 'https' : 'http';
+  const baseUrl = `${protocol}://${host}`;
 
   let shapedApiError: string | null = null;
-  let forYouMoviesFromShaped: Movie[] = []; // Initialized to avoid use-before-assign
+  let forYouMoviesFromShaped: Movie[] = [];
 
   try {
-    // get FOR_YOU movies
-    const response = await fetch(SHAPED_API_ENDPOINTS.RANK, {
+    // Get FOR_YOU movies from API route
+    const response = await fetch(`${baseUrl}/api/movies/for-you`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-api-key": token,
+        "Cookie": cookieHeader,
       },
-      body: JSON.stringify({
-        return_metadata: true,
-        limit: 20,
-        user_id: userId,
-        interactions: stringInteractions,
-        config: {
-          filter_interaction_iids: true,
-          exploration_factor: 0.2,
-          retriever_k_override: {
-            // random: 150
-          },
-        },
-      }),
     });
 
     if (!response.ok) {
-      const text = await response.text();
-      shapedApiError = `Shaped API error (${response.status}): ${text}`;
+      const errorData = await response.json().catch(() => ({ error: "Unknown error" }));
+      shapedApiError = errorData.error || `API error (${response.status})`;
     } else {
       const data = await response.json();
-      console.log({ data });
-      if (data.metadata && Array.isArray(data.metadata)) {
-        forYouMoviesFromShaped = data.metadata;
+      if (data.ok && Array.isArray(data.results)) {
+        // Type guard: validate that results match Movie type
+        const validMovies = data.results.filter((item: any): item is Movie => {
+          if (!item || typeof item !== 'object') {
+            console.error("DEBUG: Invalid movie item (not an object):", JSON.stringify(item, null, 2));
+            return false;
+          }
+          if (!item.id || typeof item.id !== 'string') {
+            console.error("DEBUG: Movie missing or invalid id:", JSON.stringify(item, null, 2));
+            return false;
+          }
+          if (!item.metadata || typeof item.metadata !== 'object') {
+            console.error("DEBUG: Movie missing or invalid metadata:", JSON.stringify(item, null, 2));
+            return false;
+          }
+          return true;
+        });
+        forYouMoviesFromShaped = validMovies;
+      } else {
+        console.error("DEBUG: Invalid response structure from /api/movies/for-you:", JSON.stringify(data, null, 2));
+        shapedApiError = "Invalid response from API";
       }
-      console.log("Shaped API response:", data);
     }
   } catch (error) {
-    console.error("Error fetching from Shaped API:", error);
+    console.error("Error fetching from /api/movies/for-you:", error);
     shapedApiError =
-      error instanceof Error ? error.message : "Unknown Shaped API error";
+      error instanceof Error ? error.message : "Unknown error";
   }
 
-  let trendingMovies: Movie[] = []; // Initialized to avoid use-before-assign
+  let trendingMovies: Movie[] = [];
 
   try {
-    // get top10 movies
-    const trendingRes = await fetch(SHAPED_API_ENDPOINTS.RANK, {
+    // Get top10 movies from API route
+    const trendingRes = await fetch(`${baseUrl}/api/movies/trending`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-api-key": token,
+        Cookie: cookieHeader,
       },
-      body: JSON.stringify({
-        return_metadata: true,
-        limit: 20,
-        config: {
-          // diversity_factor: 0,
-        },
-      }),
     });
 
     if (!trendingRes.ok) {
-      const text = await trendingRes.text();
-      shapedApiError = `Shaped API error (${trendingRes.status}): ${text}`;
+      const errorData = await trendingRes.json().catch(() => ({ error: "Unknown error" }));
+      shapedApiError = errorData.error || `API error (${trendingRes.status})`;
     } else {
       const data = await trendingRes.json();
-      if (data.metadata && Array.isArray(data.metadata)) {
-        trendingMovies = data.metadata;
+      if (data.ok && Array.isArray(data.results)) {
+        // Type guard: validate that results match Movie type
+        const validMovies = data.results.filter((item: any): item is Movie => {
+          if (!item || typeof item !== 'object') {
+            console.error("DEBUG: Invalid movie item (not an object):", JSON.stringify(item, null, 2));
+            return false;
+          }
+          if (!item.id || typeof item.id !== 'string') {
+            console.error("DEBUG: Movie missing or invalid id:", JSON.stringify(item, null, 2));
+            return false;
+          }
+          if (!item.metadata || typeof item.metadata !== 'object') {
+            console.error("DEBUG: Movie missing or invalid metadata:", JSON.stringify(item, null, 2));
+            return false;
+          }
+          return true;
+        });
+        trendingMovies = validMovies;
+      } else {
+        console.error("DEBUG: Invalid response structure from /api/movies/trending:", JSON.stringify(data, null, 2));
+        shapedApiError = "Invalid response from API";
       }
-      console.log("Shaped API response:", data);
     }
   } catch (error) {
-    console.error("Error fetching from Shaped API:", error);
+    console.error("Error fetching from /api/movies/trending:", error);
     shapedApiError =
-      error instanceof Error ? error.message : "Unknown Shaped API error";
+      error instanceof Error ? error.message : "Unknown error";
   }
 
   // Ensure consistent ordering for hydration
@@ -121,64 +127,49 @@ export const MovieList = async () => {
   ];
 
   async function getRecommendationsForGenre(genre: string): Promise<Movie[]> {
-    const genreList = [
-      "Action",
-      "Adventure",
-      "Animation",
-      "Childrens",
-      "Comedy",
-      "Crime",
-      "Documentary",
-      "Drama",
-      "Fantasy",
-      "Film_Noir",
-      "Horror",
-      "Musical",
-      "Mystery",
-      "Romance",
-      "Sci-Fi",
-      "Thriller",
-      "War",
-      "Western",
-    ];
-
-    if (!genreList.includes(genre)) {
-      throw new Error(`Genre ${genre} not in dataset`);
-    }
-
     try {
-      const response = await fetch(SHAPED_API_ENDPOINTS.RANK, {
+      const response = await fetch(`${baseUrl}/api/movies/genre`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-api-key": token,
         },
-        body: JSON.stringify({
-          return_metadata: true,
-          filter_predicate: `array_has_any(genres, ['${genre}'])`,
-          limit: 20,
-          user_id: userId,
-          interactions: stringInteractions,
-        }),
+        body: JSON.stringify({ genre }),
       });
 
       if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ error: "Unknown error" }));
         console.error(
           `Error fetching ${genre} movies:`,
           response.status,
-          response.statusText
+          errorData.error || response.statusText
         );
         return [];
       }
 
       const data = await response.json();
 
-      // Extract movies from the API response
-      if (data.metadata && Array.isArray(data.metadata)) {
-        return data.metadata;
+      if (data.ok && Array.isArray(data.results)) {
+        // Type guard: validate that results match Movie type
+        const validMovies = data.results.filter((item: any): item is Movie => {
+          if (!item || typeof item !== 'object') {
+            console.error(`DEBUG: Invalid movie item for genre ${genre} (not an object):`, JSON.stringify(item, null, 2));
+            return false;
+          }
+          if (!item.id || typeof item.id !== 'string') {
+            console.error(`DEBUG: Movie missing or invalid id for genre ${genre}:`, JSON.stringify(item, null, 2));
+            return false;
+          }
+          if (!item.metadata || typeof item.metadata !== 'object') {
+            console.error(`DEBUG: Movie missing or invalid metadata for genre ${genre}:`, JSON.stringify(item, null, 2));
+            return false;
+          }
+          return true;
+        });
+        return validMovies;
+      } else {
+        console.error(`DEBUG: Invalid response structure from /api/movies/genre for ${genre}:`, JSON.stringify(data, null, 2));
+        return [];
       }
-
-      return [];
     } catch (error) {
       console.error(`Error fetching ${genre} movies:`, error);
       return [];
@@ -210,24 +201,52 @@ export const MovieList = async () => {
       <MovieSection
         title="For You"
         movies={forYouMoviesFromShaped}
-        infoTitle="About 'For You'"
-        infoDescription="Personalized picks from our model, trained on a catalog of 9,000 movies and 100,000 user ratings (MovieLens dataset)."
-        infoCode={`// Example request to Shaped model\nfetch('https://api.shaped.ai/v1/models/{model_name}/rank', {\n  method: 'POST',\n  headers: { \n    'Content-Type': 'application/json', \n    'x-api-key': process.env.SHAPED_API_KEY \n  },\n  body: JSON.stringify({ return_metadata: true })\n}).then(r => r.json())`}
+        infoTitle="Personalized Recommendations"
+        infoDescription="Your personalized feed uses collaborative filtering trained on ALS embeddings. It finds movies that users with similar taste enjoyed, then ranks them by predicted click-through rate. This combines the wisdom of similar users with engagement prediction for highly relevant recommendations."
+        infoCode={`{
+  query: \`SELECT * FROM similarity(
+    embedding_ref="collaborative_embedding", 
+    entity_type="items",
+    limit=50, 
+    encoder='interaction_round_robin',
+    input_user_id='$user_id'
+  ), column_order(
+    columns='_derived_interaction_count desc'
+  )
+  ORDER BY score(expression='click_through_rate', input_user_id='$user_id')\`,
+  parameters: {
+    user_id: 'user_123'
+  }
+}`}
       />
 
       <MovieSection
         title="Top 10 movies"
         movies={trendingMovies}
-        infoTitle="About 'For You'"
-        infoDescription="Personalized picks from our model, trained on a catalog of 9,000 movies and 100,000 user ratings (MovieLens dataset)."
-        infoCode={`// Example request to Shaped model\nfetch('https://api.shaped.ai/v1/models/{model_name}/rank', {\n  method: 'POST',\n  headers: { \n    'Content-Type': 'application/json', \n    'x-api-key': process.env.SHAPED_API_KEY \n  },\n  body: JSON.stringify({ return_metadata: true })\n}).then(r => r.json())`}
+        infoTitle="Top 10 Most Popular Movies"
+        infoDescription="These are the most popular movies in our catalog based on overall engagement. We rank by popularity, then apply a personalized scoring layer that adjusts based on your preferences to ensure variety and relevance."
+        infoCode={`{
+  query: \`SELECT * FROM column_order(
+    columns='_derived_popular_rank ASC', 
+    limit=50
+  )
+  ORDER BY score(
+    expression='(click_through_rate - 1)', 
+    input_user_id='$user_id', 
+    input_interactions_item_ids='$interaction_item_ids'
+  )
+  LIMIT 10\`,
+  parameters: {
+    user_id: 'user_123',
+    interaction_item_ids: []
+  }
+}`}
       />
 
       {/* Genre Sections */}
       {genres.map((genre) => {
         const genreMovies = genreMoviesMap[genre] || [];
         if (genreMovies.length === 0) {
-          console.log(`No movies found for genre: ${genre}`);
           return null;
         }
 
@@ -237,8 +256,30 @@ export const MovieList = async () => {
             title={genre}
             movies={genreMovies}
             infoTitle={`${genre} movies`}
-            infoDescription={`These are the top movies tagged with ${genre}. Our items data is a mix of genres, and we filter the top in a specific genre at request (inference) time.`}
-            infoCode={`fetch('https://api.shaped.ai/v1/models/{model_name}/rank', {\n  method: 'POST',\n  headers: {\n    'Content-Type': 'application/json',\n    'x-api-key': process.env.SHAPED_API_KEY },\n  body: JSON.stringify({\n    return_metadata: true,\n    filter_predicate: 'array_has_any(genres, ['${genre.toLowerCase()}'])'\n  })\n}).then(r => r.json())`}
+            infoDescription={`These ${genre} movies are ranked using a hybrid scoring approach: 70% predicted click-through rate (engagement likelihood) + 30% content similarity to your recently watched movies. This ensures you get popular ${genre} films that match your taste.`}
+            infoCode={`{
+  query: \`SELECT * 
+    FROM filter(where='$filter_predicate') 
+    ORDER BY score(
+      expression='0.7 * click_through_rate + 0.3 * cosine_similarity(
+        pooled_text_encoding(
+          user.recent_interactions, 
+          pool_fn=''mean'', 
+          embedding_ref="description_content_embedding"
+        ), 
+        text_encoding(
+          item, 
+          embedding_ref="description_content_embedding"
+        )
+      )', 
+      input_user_id='$user_id'
+    ) 
+    LIMIT 20\`,
+  parameters: {
+    filter_predicate: \`array_has_any(genres, ['${genre}'])\`,
+    user_id: 'user_123'
+  }
+}`}
           />
         );
       })}

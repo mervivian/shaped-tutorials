@@ -86,7 +86,7 @@ export const MovieSection = ({
         >
           <div className="flex gap-4 w-max min-w-0">
             {(movies || []).map((movie) => (
-              <div key={movie.item_id} className="w-32 sm:w-40 lg:w-48 flex-shrink-0">
+              <div key={movie.id} className="w-32 sm:w-40 lg:w-48 flex-shrink-0">
                 <MovieCard movie={movie} />
               </div>
             ))}
